@@ -1,3 +1,12 @@
+
+## Invariants
+1. With your partner, write down a set of invariants your system should have, with a specific emphasis on safety invariants.
+1. You should be able to identify specific invariant conditions, that if violated, represent a unsafe condition or safety hazard.
+1. Also consider invariants that are assumptions made about the environment or the scenario.
+1. Write your invariants in the form a logical predicate, i.e. a statement that must be true.
+
+
+$\color{red}{\textsf{
 ## Invariants
 
 ### Safety invariants
@@ -19,3 +28,104 @@
   - `time_approach_to_crossing > 10`
 - Trains on each track only run in one direction.
   - `northbound_direction = north ∧ southbound_direction = south`
+- The timer will always be reliable.
+  - 
+}}$
+
+Example invariants:
+* "An approach signal will always precede a depart signal"
+* "The power will never be interrupted"
+* "Trains on each track only run in one direction."
+## Varying invariants
+Answer the question: does there exist a sequence of events, such that an invariant is not longer true?
+
+
+1. Evaluate the [example FSM](example.pdf).
+1. Find a counter-example sequence that makes an invariant false. Write it down.
+
+Proving that a system violates an invariant is simple - just provide a counter example.
+Proving the opposite is incredibly difficult. You must either exhaustively demonstrate all possible inputs, or otherwise mathematically prove the invariants.
+
+You may recall when I graded this question on the final last semester that I graded the exam using exactly this method.
+I started at the beginning, and provided a series of events I knew tended to break models.
+Once the machine was in an unsafe state, it was marked "safety hazard".
+If I failed to find a violation, it was marked "probably safe".
+Note the "probably"! Just because I could not find a counter example does not prove anything.
+Some models got marked "technically safe", because any possible sequence immediately got the model stuck with the arms down.
+Not very useful, but did not create a safety hazard!
+
+## Check your work
+1. Exchange the FSM you drew for the prelab with your partner.
+1. Attempt to find a counter-example for your partner's FSM.
+1. If you do find a counter-example, work with your partner to fix the FSM for that counter-example.
+
+## Prove it.
+How would you go about proving that your model is correct?
+
+1. Fill in this table (you can copy the markdown into your docs).
+1. The first four variables (after `number`) are booleans, you should have 16 possible states.
+1. Create your own list of invariants. Use the second table below; start the `number` column at number 16 (because the `number` column of the first table ends at `15`). Add more invariants as needed.
+1. For each row, mark "safety_hazard" with the number of the invariant it violates or leave it blank.
+1. For each row, write down the number of the state your system will transition to on that event.
+   1. If an event violates an invariant (e.g. event not allowed in that state), write down the number of the invariant.
+   1. If an event has no effect, you can stay in the same state.
+  
+**Update Oct 14** the `ringing` column should be something like "time elapsed" to reflect the 10-second delay. That way, it is an event related to the `alarm_on` state of the world (instead of being redundant).
+
+$\color{red}{\textsf{
+| number | arms_down | alarm_on | northbound_present | southbound_present | north_approach | south_approach | north_depart | south_depart | elapsed | safety_hazard |
+|--------|-----------|----------|--------------------|--------------------|----------------|----------------|--------------|--------------|---------|---------------|
+| 0      | 0         | 0        | 0                  | 0                  |  S6            |  S5            |  I16         |  I16         | I24     | I16           |
+| 1      | 0         | 0        | 0                  | 1                  |                |                |              |              |         | I16           |
+| 2      | 0         | 0        | 1                  | 0                  |                |                |              |              |         | I16           |
+| 3      | 0         | 0        | 1                  | 1                  |                |                |              |              |         | I16           |
+| 4      | 0         | 1        | 0                  | 0                  |  S6            |  S5            |  I20         |  I20         | S0      | I17           |
+| 5      | 0         | 1        | 0                  | 1                  |  S7            |  I21           |  I16         |  I22         | S13     | I22           |
+| 6      | 0         | 1        | 1                  | 0                  |  I21           |  S7            |  I22         |  I16         | S14     | I22           |
+| 7      | 0         | 1        | 1                  | 1                  |  I21           |  I21           |  I22         |  I22         | S15     | I22           |
+| 8      | 1         | 0        | 0                  | 0                  |                |                |              |              |         | I17           |
+| 9      | 1         | 0        | 0                  | 1                  |                |  I21           |              |  I16         |         | I16           |
+| 10     | 1         | 0        | 1                  | 0                  |  I21           |                |  I16         |              |         | I16           |
+| 11     | 1         | 0        | 1                  | 1                  |                |                |  I16         |  I16         |         | I16           |
+| 12     | 1         | 1        | 0                  | 0                  |                |                |              |              |         | I18           |
+| 13     | 1         | 1        | 0                  | 1                  |  S15           |  I21           |  I20         |  S4          | I24     |               |
+| 14     | 1         | 1        | 1                  | 0                  |  I21           |  S15           |  S4          |  I20         |         |               |
+| 15     | 1         | 1        | 1                  | 1                  |  I21           |  I21           |  S13         |  S14         | I24     |               |
+
+| number | invariant |
+|--------|-----------|
+| I16     | `(northbound_present ∨ southbound_present) → alarm_on` |
+| I17     | `arms_down → alarm_on` |
+| I18     | `train_in_crossing → arms_down` |
+| I19     | `arms_down → alarm_time ≥ 10` |
+
+| I20     | `north_depart → northbound_present` and `south_depart → southbound_present` |
+| I21     | `north_approach → ¬northbound_present` and `south_approach → ¬southbound_present` |
+| I22     | `time_approach_to_crossing > 10` |
+| I23     | `northbound_direction = north ∧ southbound_direction = south` |
+| I24     |   |
+
+}}$
+## Specification vs. implementation
+1. Start drawing an FSM using the table you just made.
+1. Label each FSM state with the number in the table.
+    1. Some FSM states may have multiple table numbers.
+1. If an event violates an invariant that represents an impossible event or operating assumption, leave it off your machine.
+    1. It's important to account for behavior that could occur outside your expectations, but we need to maintain a level of abstraction. Getting struck by lightning is possible, but not something you plan for.
+
+Is your new FSM equivalent to the FSMs from the previously steps?
+# Model checking
+In the lab, we tried several techniques by hand to verify a system model.
+Even for a simple machine, the number of possible states grows exponentially.
+This is called "state space explosion", and is the primary difficulty when checking models.
+There are a wide variety of computer programs called "model checkers" that provide automation for searching state space.
+You can also encode your model into a format that can be used with a tool like a SAT solver, which will prove the model is correct.
+We started down that path with the state table, encoding each state into a binary number.
+Often we will have a specification model, and the goal is to show equivalence with our implementation.
+
+
+
+
+
+
+
