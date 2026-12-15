@@ -1,32 +1,32 @@
-# Lab 9 – Formal Verification
+# Lab 9 - Formal Verification
 
 ## Invariants
 
 ### Safety invariants
-- If a train is present, the alarm is on.
+- If a train is there, the alarm is on.
   - `(northbound_present ∨ southbound_present) → alarm_on`
 - The arms are never down unless the alarm is on.
   - `arms_down → alarm_on`
-- While a train is in the crossing, the arms are down.
+- If a train is in the crossing, the arms are down.
   - `train_in_crossing → arms_down`
-- The arms lower only after the alarm has been on for 10 seconds.
+- The arms only go down after the alarm has been on for 10 seconds.
   - `arms_down → alarm_time ≥ 10`
 
 ### Environment assumptions
-- An approach signal always comes before a depart signal on the same track.
+- You always get an approach before a depart on the same track.
   - `north_depart → northbound_present` and `south_depart → southbound_present`
-- Only one train per track is near the crossing at a time.
+- Only one train per track near the crossing at a time.
   - `north_approach → ¬northbound_present` and `south_approach → ¬southbound_present`
-- A train takes more than 10 seconds to reach the crossing after the approach sensor.
+- A train takes more than 10 seconds to get from the approach sensor to the crossing.
   - `time_approach_to_crossing > 10`
-- Trains on each track only run in one direction.
+- Trains on each track only go one direction.
   - `northbound_direction = north ∧ southbound_direction = south`
-- The timer will always be reliable.
+- The timer always works.
   - `elapsed → (alarm_on ∧ alarm_time ≥ 10)`
 
 ## Varying invariants
 
-The [example FSM](https://github.com/uofu-embed/rtos/blob/main/labs/09.verification/example.pdf) has four states:
+The [example FSM](https://github.com/uofu-embed/rtos/blob/main/labs/09.verification/example.pdf) only has four states:
 
 | example state | outputs | transitions |
 |---------------|---------|-------------|
@@ -35,54 +35,56 @@ The [example FSM](https://github.com/uofu-embed/rtos/blob/main/labs/09.verificat
 | ringing, arms down | alarm on, arms down | `nb_depart or sb_depart` → ringing, arms_up |
 | ringing, arms_up | alarm on, arms up | `elapsed` → idle |
 
-It treats both tracks the same and only remembers that *a* train is present. Any event not listed for a state is ignored, so a second train gets lost.
+It treats both tracks the same and only knows that *a* train is there. If an event isn't on an arrow it just gets ignored, so a second train basically disappears.
 
-Counter-example 1 (overlapping trains):
+### Counter-example 1 (two trains at once)
 1. `nb_approach` → ringing, arms up
 2. `elapsed` → ringing, arms down
-3. `sb_approach` → ignored, stays in ringing, arms down (the second train is forgotten)
-4. `nb_depart` → ringing, arms_up: **arms up while the southbound train is still present**
-5. `elapsed` → idle: **alarm off while the southbound train is still present**
+3. `sb_approach` → ignored, so it forgets about the second train
+4. `nb_depart` → ringing, arms_up: arms go up with the southbound train still there
+5. `elapsed` → idle: alarm turns off with the southbound train still there
 
-Result: step 4 violates I18 once the southbound train reaches the crossing. Step 5 violates I16 `(northbound_present ∨ southbound_present) → alarm_on`. **Safety hazard.**
+Step 4 breaks I18 once the southbound train hits the crossing, and step 5 breaks I16. **Safety hazard.**
 
-Counter-example 2 (train arrives while the arms are raising):
+### Counter-example 2 (train shows up while the arms are going up)
 1. `nb_approach` → ringing, arms up
 2. `elapsed` → ringing, arms down
 3. `nb_depart` → ringing, arms_up
-4. `sb_approach` → ignored, stays in ringing, arms_up
-5. `elapsed` → idle: **alarm off and arms up with a southbound train approaching**
+4. `sb_approach` → ignored
+5. `elapsed` → idle: alarm off and arms up with a train coming
 
-Result: violates I16, and I18 when the southbound train reaches the crossing. **Safety hazard.**
+Breaks I16, and I18 when the train gets to the crossing. **Safety hazard.**
 
 ## Check your work
 
-We ran both counter-examples against our FSM (the one drawn from our state table below).
+We ran both counter-examples on our FSM (the same FSM we used to fill out the state table below).
 
-Counter-example 1 on our FSM:
+Counter-example 1:
 1. `north_approach` → S6 (alarm on, arms up)
 2. `elapsed` → S14 (arms down)
-3. `south_approach` → S15 (both trains tracked, arms down)
-4. `north_depart` → S13 (arms stay down, southbound still present)
+3. `south_approach` → S15 (keeps track of both trains)
+4. `north_depart` → S13 (arms stay down since the southbound train is still there)
 5. `south_depart` → S4 (arms up, alarm still on)
-6. `elapsed` → S0 (alarm off, no trains)
+6. `elapsed` → S0 (back to idle)
 
-Counter-example 2 on our FSM:
+Counter-example 2:
 1. `north_approach` → S6
 2. `elapsed` → S14
 3. `north_depart` → S4 (arms up, alarm on)
-4. `south_approach` → S5 (alarm stays on, train tracked)
-5. `elapsed` → S13 (arms down before the train reaches the crossing)
+4. `south_approach` → S5 (alarm stays on and the new train is tracked)
+5. `elapsed` → S13 (arms down before the train gets there)
 
-Neither sequence reaches an unsafe state, so our FSM is **probably safe** for these inputs.
+Neither one gets to an unsafe state, so we'd call ours **probably safe**.
 
-Fix for the example FSM: give it separate states for the number of trains present, so a second approach is not ignored.
-- Add a "ringing, arms down, both trains" state. A second approach in "ringing, arms down" goes there, and a depart from it goes back to "ringing, arms down" instead of raising the arms.
-- Add an approach transition from "ringing, arms up" (the second one) back to "ringing, arms up" (the first one), so a train arriving while the arms are raising lowers them again.
+To fix the example FSM, it needs to keep track of how many trains are there so a second approach doesn't get ignored:
+- Add a "ringing, arms down, both trains" state. A second approach goes there, and a depart from it goes back to "ringing, arms down" instead of raising the arms.
+- Add an approach arrow from the second "ringing, arms up" back to the first one, so if a train shows up while the arms are going up they go back down.
 
-With these changes the example FSM ends up with the same structure as ours.
+With those changes it pretty much turns into our FSM.
 
 ## Prove it
+
+We filled out this table from our FSM. Each row is one combination of the state bits, and each event column is where our FSM goes on that event (or the invariant it would break).
 
 | number | arms_down | alarm_on | northbound_present | southbound_present | north_approach | south_approach | north_depart | south_depart | elapsed | safety_hazard |
 |--------|-----------|----------|--------------------|--------------------|----------------|----------------|--------------|--------------|---------|---------------|
@@ -116,20 +118,17 @@ With these changes the example FSM ends up with the same structure as ours.
 | I24    | `elapsed → (alarm_on ∧ alarm_time ≥ 10)` |
 
 ### How would you go about proving that your model is correct?
-Finding a counter-example only proves a model is unsafe. To prove it is safe, every possible input has to be checked from every state the machine can be in. The state table does this: 
-it lists all 16 combinations of the state bits and every event, so nothing is left out.
+A counter-example only shows a model is broken. To show it's actually safe you have to check every input from every state it can be in, and that's what the state table is for. It lists all 16 combinations of the state bits and every event, so nothing gets skipped.
 
-The proof is by induction:
-1. **Base case:** the start state S0 does not break any safety invariant.
-2. **Inductive step:** from every reachable state, every event either goes to a state that does not break a safety invariant, or breaks an environment assumption (I20–I24), meaning it 
-can't happen.
+Then you can do it by induction:
+1. The start state S0 doesn't break any safety invariant.
+2. From every state you can reach, every event either goes to another safe state or breaks an environment assumption (I20-I24), which means it can't happen.
 
-If both hold, the machine can never reach an unsafe state. A model checker or SAT solver does the same search automatically, which matters once the state space gets too big to check by 
-hand.
+If both of those are true, the machine can never end up somewhere unsafe. A model checker or SAT solver basically does the same thing automatically, which helps a lot once there are too many states to check by hand.
 
 ### Observations
 
-**The transitions are safe.** Starting from state 0, the only states the machine can reach are {0, 4, 5, 6, 7, 13, 14, 15}:
+**Our transitions are safe.** Starting from S0, our FSM can only ever get to {0, 4, 5, 6, 7, 13, 14, 15}:
 - S0 → S5, S6
 - S4 → S0, S5, S6
 - S5 → S7, S13
@@ -139,52 +138,45 @@ hand.
 - S14 → S15, S4
 - S15 → S13, S14
 
-No transition leaves this set, and none of these states actually breaks a safety invariant (I16–I19). Every other event in these rows is marked with an environment assumption (I20–I24), 
-meaning it can't happen. So by the induction above, the machine never reaches a hazard, as long as the environment assumptions hold.
+Nothing leaves that set, and none of those states break a safety invariant (I16-I19). Everything else in those rows is an environment assumption, so it can't happen. That means the machine can't reach a hazard, as long as the assumptions hold.
 
-**The `safety_hazard` column has mistakes.** Some reachable states are marked as hazards when they are not, which contradicts the result above:
-- **Row 0** is marked I16, but there is no train, so I16 holds. State 0 is the safe idle state.
-- **Row 4** is marked I17, but the arms are up, so I17 holds. State 4 is the normal "departing" state: arms up, alarm still ringing for 10 seconds.
-- **Rows 5, 6, 7** are marked I22, but I22 is an assumption about train timing, not something a state can violate. These are the normal warning states (alarm on, waiting 10 seconds).
-- **Row 12** is marked I18, but no train is present, so I18 holds. State 12 is safe but never reached.
-- **Rows 9, 10, 11** are marked I16 only, but they also violate I17 (arms down, alarm off).
+**The `safety_hazard` column has some mistakes.** A few states we can actually reach are marked as hazards when they're not:
+- Row 0 is marked I16, but there's no train, so I16 is fine. It's just idle.
+- Row 4 is marked I17, but the arms are up, so I17 is fine. This is the normal "train just left" state where the alarm keeps ringing for 10 seconds.
+- Rows 5, 6, 7 are marked I22, but I22 is an assumption about train timing, not something a state can break. These are just the "alarm on, waiting 10 seconds" states.
+- Row 12 is marked I18, but there's no train, so I18 is fine. It's safe, we just never get there.
+- Rows 9, 10, 11 only say I16, but they also break I17 (arms down with the alarm off).
 
-**Some event cells use the wrong invariant.**
-- Departs from row 0, `north_depart` in row 5 and `south_depart` in row 6 are marked I16. A depart with no train present on that track breaks I20 (approach before depart), not I16.
-- Row 14 `elapsed` is blank, but rows 13 and 15 use I24. It should match: I24 or stay in S14.
+**Some cells use the wrong invariant.**
+- The departs in row 0, `north_depart` in row 5 and `south_depart` in row 6 say I16. Getting a depart with no train on that track actually breaks I20 (approach before depart), not I16.
+- Row 14 `elapsed` is blank, but rows 13 and 15 say I24. It should match.
 
-**Hazard rows have no transitions.** Rows 1–3 and 8–11 are mostly blank. That's acceptable because the machine can never enter them, but the lab asks for a value in each cell.
+**The hazard rows are mostly empty.** Rows 1-3 and 8-11 don't have transitions filled in. It doesn't really matter since our FSM never gets into them, but the lab asks for every cell.
 
-**I18 and I19 can't be read from the table.** The four state bits don't include time or "train in crossing". They hold only because of the environment assumptions: the arms only go down 
-on `elapsed` (I19, by I24), and a train can't reach the crossing in under 10 seconds (I18, by I22).
+**You can't check I18 and I19 from the table alone.** The state bits don't include time or "train in the crossing," so those two only hold because of the assumptions. The arms only go down on `elapsed` (I19, because of I24), and a train can't reach the crossing in under 10 seconds (I18, because of I22).
 
 ## Specification vs. implementation
 
-![FSM drawn from the state table](fsm_full.png)
+[FSM diagram drawn from the state table](lab9_fsm.pdf)
 
-[FSM diagram (PDF)](lab9_fsm.pdf)
-
-This FSM was drawn directly from our state table. Each state is labeled with its table number and its bits (arms_down, alarm_on, northbound_present, southbound_present). States that the 
-table marked with a safety hazard show that invariant as "marked: I##".
+We filled out the state table from our FSM, then redrew the FSM using only the table. Each state has its table number and its bits (arms_down, alarm_on, northbound_present, southbound_present). If the table marked a state as a hazard, it shows "marked: I##".
 
 - Blue arrows are `elapsed` (timer) transitions.
-- Events marked with an environment assumption (I20–I24) in the table are left off the machine, since they can't happen.
-- States 1, 2, 3, 8, 9, 10, 11 and 12 are left off because no transition leads into them, so they are not part of the machine.
-- The dashed red loop on S14 is the `elapsed` cell we left blank in the table.
+- Anything marked as an environment assumption (I20-I24) is left off since it can't happen.
+- States 1, 2, 3, 8, 9, 10, 11 and 12 are left off because nothing leads to them.
+- The dashed red loop on S14 is the `elapsed` cell we left blank.
 
 ### What the drawing shows
-- Only the eight reachable states have arrows, which matches the reachability list in the Observations.
-- Five of the drawn states (S0, S4, S5, S6, S7) carry a "marked" hazard, but they are normal operating states. The mistake is in the `safety_hazard` column, not the transitions.
-- The gap in S14's `elapsed` entry is easy to see in the drawing but easy to miss in the table.
+- Only the eight states we can reach have arrows, which matches the list in the Observations.
+- S0, S4, S5, S6 and S7 all have a "marked" hazard, but they're normal states. The mistake is in the `safety_hazard` column, not the transitions.
+- The missing `elapsed` on S14 jumps out in the drawing, but it's easy to miss in the table.
 
 ### Is it equivalent to the previous FSMs?
-- **Example FSM:** No. The example has four states and handles both tracks with the same transitions, so it can't tell when a second train is present. Several of our states collapse 
-into one of its states:
+- **Example FSM:** No. It only has four states and uses the same transitions for both tracks, so it can't tell when there's a second train. A bunch of our states get squished into one of its states:
   - S5 and S6 → "ringing, arms up"
   - S13 and S14 → "ringing, arms down"
   - S4 → "ringing, arms_up"
-  - S7 and S15 have no match at all
+  - S7 and S15 don't have a match at all
 
-  This is why both counter-examples break the example but not our FSM.
-- **Prelab FSM:** Our state table was built from our prelab FSM, so for any sequence of events that follows the environment assumptions, the new FSM gives the same alarm and arm outputs 
-as the prelab one. The difference is that the table forced every state and event to be written out. That exposed the mistakes in the `safety_hazard` column and the blank S14 `elapsed` cell, which were easy to miss in the drawing alone.
+  That's why both counter-examples break the example but not ours.
+- **Our original FSM:** Yes. The table was filled out from our FSM, so the redrawn one has the same states and transitions and gives the same alarm and arm outputs for any events that follow the assumptions. The only difference is the blank S14 `elapsed` cell, which got missed when we filled out the table. Writing everything out in the table is also how we caught the mistakes in the `safety_hazard` column.
